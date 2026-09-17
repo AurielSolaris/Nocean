@@ -22,7 +22,7 @@ android {
         minSdk = 29 // Android 10
         targetSdk = 36 // Android 16
         versionCode = 1
-        versionName = "1.0"
+        versionName = "0.1.0"
     }
 
     signingConfigs {
