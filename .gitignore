@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+
+# Release signing secrets
+keystore.properties
+keystore.txt
+*.jks
+*.keystore
