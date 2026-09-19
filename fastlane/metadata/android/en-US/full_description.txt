@@ -1,0 +1,14 @@
+<p><b>All the notes, none of the cloud.</b></p>
+
+<p>Nocean is a small, fast, fully offline rich-text notes app. Your notes and media stay in the app's private storage. The app doesn't even request the Internet permission.</p>
+
+<p><b>Features</b></p>
+<ul>
+<li><b>Rich text:</b> H1, H2 and H3 headings, bold, italic, and a font per text range</li>
+<li><b>Fonts, offline:</b> Inter, Lora, Playfair Display, DM Serif Display, Nunito, Oswald, Caveat and Geist Mono ship inside the app. No network or Play Services needed</li>
+<li><b>Inline media:</b> insert images, videos and audio. Tap one to open a full-screen viewer with pinch-zoom, or a player</li>
+<li><b>Zip backup:</b> export every note and its media to one .zip and restore it on any device. On import, a note replaces an existing one only if it's newer</li>
+<li><b>Share:</b> send a note's text to any app, or share text into Nocean to save it as a new note</li>
+<li><b>Note info:</b> word, character and paragraph counts, media totals, and created/edited dates</li>
+<li><b>Three themes:</b> Ocean, Pepper and Cherry, with a frosted-glass look (real blur on Android 12+)</li>
+</ul>

@@ -53,6 +53,11 @@ android {
     buildFeatures {
         compose = true
     }
+    // Leave out the Google-signed dependency metadata block; F-Droid rejects it as an opaque blob.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 kotlin {

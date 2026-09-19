@@ -1,0 +1,7 @@
+First release.
+
+- Rich-text notes with headings, bold, italic and per-range fonts
+- Inline images, videos and audio
+- Zip backup and restore
+- Share in and out
+- Ocean, Pepper and Cherry themes
