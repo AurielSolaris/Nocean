@@ -9,6 +9,8 @@ data class Note(
     val body: RichBody = RichBody(),
     val createdAt: Long,
     val updatedAt: Long,
+    /** Pinned notes sort ahead of every unpinned note, still newest-edited first among themselves. */
+    val pinned: Boolean = false,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.text.isBlank()
 

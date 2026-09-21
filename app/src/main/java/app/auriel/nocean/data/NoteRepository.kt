@@ -44,7 +44,7 @@ class NoteRepository private constructor(context: Context) {
             _notes.update { current ->
                 // Keep anything saved in memory before loading finished.
                 val ids = current.map { it.id }.toSet()
-                (current + onDisk.filterNot { it.id in ids }).sortedByDescending { it.updatedAt }
+                (current + onDisk.filterNot { it.id in ids }).sortedWith(listOrder)
             }
             _loaded.value = true
             collectUnusedMedia()
@@ -55,8 +55,15 @@ class NoteRepository private constructor(context: Context) {
 
     /** Updates memory immediately and persists in the background. */
     fun save(note: Note) {
-        _notes.update { list -> (list.filterNot { it.id == note.id } + note).sortedByDescending { it.updatedAt } }
+        _notes.update { list -> (list.filterNot { it.id == note.id } + note).sortedWith(listOrder) }
         scope.launch { diskLock.withLock { writeNote(note) } }
+    }
+
+    /** Toggles the pin without touching updatedAt, so pinning never reorders the note by date. */
+    fun setPinned(id: String, pinned: Boolean) {
+        val note = get(id) ?: return
+        if (note.pinned == pinned) return
+        save(note.copy(pinned = pinned))
     }
 
     fun delete(id: String) {
@@ -98,7 +105,7 @@ class NoteRepository private constructor(context: Context) {
             writeNote(note)
             count++
         }
-        _notes.update { list -> list.sortedByDescending { it.updatedAt } }
+        _notes.update { list -> list.sortedWith(listOrder) }
         count
     }
 
@@ -123,6 +130,9 @@ class NoteRepository private constructor(context: Context) {
 
     companion object {
         val json = Json { ignoreUnknownKeys = true }
+
+        /** Pinned first, then most recently edited. */
+        private val listOrder = compareByDescending<Note> { it.pinned }.thenByDescending { it.updatedAt }
 
         @Volatile private var instance: NoteRepository? = null
         fun get(context: Context): NoteRepository =

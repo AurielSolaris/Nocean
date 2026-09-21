@@ -108,6 +108,7 @@ object Pepper {
     val CarbonBlue60 = Color(0xFF0F62FE)
     val CarbonBlue40 = Color(0xFF78A9FF)
     val Success = Color(0xFF22C55E)    // --pp-success hsl(142 71% 45%)
+    val AmberDark = Color(0xFFB45309)  // readable gold on the light surface
 
     // Zinc neutral scale
     val N50 = Color(0xFFFAFAFA)
@@ -158,61 +159,137 @@ data class GlassColors(
     val base: Color,
     val tint: Color,
     val cardTint: Color,
+    /** Slightly stronger card fill, so a pinned note reads as lifted off the backdrop. */
+    val pinnedCardTint: Color,
     val borderTop: Color,
     val borderBottom: Color,
     val blobs: List<Color>,
     val blobAlpha: Float,
     /** Positive-action color (share), taken from each theme's own palette. */
     val success: Color,
+    /** Gold used for "there is more to read here" affordances, so they invite a tap. */
+    val hint: Color,
 )
 
-private fun glassFor(dark: Boolean, blobs: List<Color>, success: Color) =
+private fun glassFor(dark: Boolean, blobs: List<Color>, success: Color, hint: Color) =
     if (dark) GlassColors(
         dark = true,
         base = Pepper.N950,
         tint = Pepper.N900.copy(alpha = 0.72f),          // rgb(24 24 27 / .8)
         cardTint = Color.White.copy(alpha = 0.045f),
+        pinnedCardTint = Color.White.copy(alpha = 0.11f),
         borderTop = Color.White.copy(alpha = 0.14f),
         borderBottom = Color.White.copy(alpha = 0.04f),  // --pp-glass-border (dark)
         blobs = blobs,
         blobAlpha = 0.34f,
         success = success,
+        hint = hint,
     ) else GlassColors(
         dark = false,
         base = Pepper.N50,
         tint = Color.White.copy(alpha = 0.65f),          // --pp-bg-header
         cardTint = Color.White.copy(alpha = 0.55f),
+        pinnedCardTint = Color.White.copy(alpha = 0.80f),
         borderTop = Color.White.copy(alpha = 0.90f),
         borderBottom = Color.White.copy(alpha = 0.30f),  // --pp-glass-border
         blobs = blobs,
         blobAlpha = 0.45f,
         success = success,
+        hint = hint,
     )
 
-/** Selectable app themes. Ocean and Pepper follow the system light/dark setting; Cherry is always light. */
-enum class AppTheme(val label: String, val forceLight: Boolean = false) {
-    OCEAN("Ocean"), PEPPER("Pepper"), CHERRY("Cherry", forceLight = true);
+/**
+ * Selectable app themes. Ocean and Pepper follow the system light/dark setting; Cherry is always
+ * light and Tokyo Night is always dark, because both are single-mode palettes.
+ */
+enum class AppTheme(val label: String, val forceLight: Boolean = false, val forceDark: Boolean = false) {
+    OCEAN("Ocean"), PEPPER("Pepper"), CHERRY("Cherry", forceLight = true), TOKYO("Tokyo Night", forceDark = true);
+
+    /** True when this theme supports both modes, and so respects the manual light/dark choice. */
+    val followsMode: Boolean get() = !forceLight && !forceDark
+
+    /** The light/dark mode this theme actually renders in. */
+    fun resolveDark(systemDark: Boolean, mode: ThemeMode) = when {
+        forceDark -> true
+        forceLight -> false
+        else -> mode.isDark(systemDark)
+    }
 
     fun colors(dark: Boolean) = when (this) {
         CHERRY -> CherryColors
+        TOKYO -> TokyoColors
         OCEAN -> scheme(dark, Carbon.Blue60, if (dark) Carbon.Cyan40 else Carbon.Cyan60, Carbon.Purple60)
         PEPPER -> scheme(dark, if (dark) Pepper.RedLight else Pepper.Red, if (dark) Carbon.Blue40 else Carbon.Blue60, Pepper.Orange)
     }
 
     fun glass(dark: Boolean) = when (this) {
         CHERRY -> CherryGlass
+        TOKYO -> TokyoGlass
         OCEAN -> glassFor(
             dark,
             if (dark) listOf(Carbon.Blue70, Carbon.Cyan70, Carbon.Purple70) else listOf(Carbon.Blue30, Carbon.Cyan30, Carbon.Purple30),
             if (dark) Carbon.Green40 else Carbon.Green50,
+            if (dark) Carbon.Yellow30 else Carbon.Yellow50,
         )
         PEPPER -> glassFor(
             dark,
             if (dark) listOf(Pepper.RedDark, Pepper.Coral, Pepper.Orange) else listOf(Pepper.Amber, Pepper.Coral, Pepper.RedLight),
             Pepper.Success,
+            if (dark) Pepper.Amber else Pepper.AmberDark,
         )
     }
 }
+
+/** Tokyo Night (the "night" variant of enkia/tokyo-night-vscode-theme). */
+object Tokyo {
+    val BgDark = Color(0xFF16161E)     // editor gutter / darkest chrome
+    val Bg = Color(0xFF1A1B26)         // editor background
+    val BgHighlight = Color(0xFF292E42)
+    val TerminalBlack = Color(0xFF414868)
+    val Fg = Color(0xFFC0CAF5)
+    val FgDark = Color(0xFFA9B1D6)
+    val Comment = Color(0xFF565F89)
+    val Blue = Color(0xFF7AA2F7)
+    val Cyan = Color(0xFF7DCFFF)
+    val Teal = Color(0xFF2AC3DE)
+    val Magenta = Color(0xFFBB9AF7)
+    val Purple = Color(0xFF9D7CD8)
+    val Orange = Color(0xFFFF9E64)
+    val Yellow = Color(0xFFE0AF68)
+    val Green = Color(0xFF9ECE6A)
+    val Red = Color(0xFFF7768E)
+}
+
+private val TokyoColors = darkColorScheme(
+    primary = Tokyo.Blue,
+    onPrimary = Tokyo.BgDark,
+    secondary = Tokyo.Magenta,
+    onSecondary = Tokyo.BgDark,
+    tertiary = Tokyo.Teal,
+    background = Tokyo.Bg,
+    surface = Color(0xFF1F2335),
+    surfaceContainerHigh = Tokyo.BgHighlight,
+    onBackground = Tokyo.Fg,
+    onSurface = Tokyo.Fg,
+    onSurfaceVariant = Tokyo.Comment,
+    outline = Tokyo.TerminalBlack,
+    error = Tokyo.Red,
+)
+
+private val TokyoGlass = GlassColors(
+    dark = true,
+    base = Tokyo.Bg,
+    tint = Color(0xFF1F2335).copy(alpha = 0.74f),
+    cardTint = Tokyo.Fg.copy(alpha = 0.05f),
+    pinnedCardTint = Tokyo.BgHighlight.copy(alpha = 0.85f),
+    borderTop = Tokyo.Blue.copy(alpha = 0.18f),
+    borderBottom = Tokyo.Fg.copy(alpha = 0.04f),
+    // Kept faint: Tokyo Night's appeal is the flat deep-navy ground, so the aurora only hints at it.
+    blobs = listOf(Tokyo.Purple, Tokyo.Blue, Tokyo.Teal),
+    blobAlpha = 0.17f,
+    success = Tokyo.Green,
+    hint = Tokyo.Yellow,
+)
 
 /** Solarized Light, with pink standing in for Solarized's yellow. */
 object Solarized {
@@ -223,6 +300,7 @@ object Solarized {
     val Base1 = Color(0xFF93A1A1)
     val Base2 = Color(0xFFEEE8D5)
     val Base3 = Color(0xFFFDF6E3)
+    val Yellow = Color(0xFFB58900)      // Solarized's own yellow, kept for accents
     val Pink = Color(0xFFE8367E)        // solid pink (replaces yellow #B58900)
     val PastelPink = Color(0xFFF9A8CB)
     val HotPink = Color(0xFFFF7EB6)
@@ -257,11 +335,13 @@ private val CherryGlass = GlassColors(
     base = Solarized.Base3,
     tint = Solarized.Blush.copy(alpha = 0.62f),
     cardTint = Solarized.Blush.copy(alpha = 0.50f),
+    pinnedCardTint = Solarized.Blush.copy(alpha = 0.82f),
     borderTop = Color.White.copy(alpha = 0.90f),
     borderBottom = Solarized.PastelPink.copy(alpha = 0.45f),
     blobs = listOf(Solarized.HotPink, Solarized.PastelPink, Solarized.Magenta),
     blobAlpha = 0.55f,
     success = Solarized.Green,
+    hint = Solarized.Yellow,
 )
 
 /** IBM Carbon color tokens used by the Ocean theme. */
@@ -279,6 +359,8 @@ object Carbon {
     val Purple70 = Color(0xFF6929C4)
     val Green40 = Color(0xFF42BE65)
     val Green50 = Color(0xFF24A148)
+    val Yellow30 = Color(0xFFFDDC69)
+    val Yellow50 = Color(0xFFB28600)
 }
 
 val LocalGlass = staticCompositionLocalOf { AppTheme.OCEAN.glass(false) }
@@ -286,12 +368,39 @@ val LocalGlass = staticCompositionLocalOf { AppTheme.OCEAN.glass(false) }
 /** One shared clock so every screen's backdrop stays in sync during transitions. */
 val LocalAuroraPhase = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
-class ThemeController(val current: AppTheme, val select: (AppTheme) -> Unit)
-val LocalThemeController = staticCompositionLocalOf { ThemeController(AppTheme.OCEAN) {} }
+/** Manual light/dark override, applied to the themes that support both modes. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("Auto"), LIGHT("Light"), DARK("Dark");
+
+    fun isDark(systemDark: Boolean) = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun byName(name: String?) = entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
+class ThemeController(
+    val current: AppTheme,
+    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val select: (AppTheme) -> Unit = {},
+    val selectMode: (ThemeMode) -> Unit = {},
+)
+
+val LocalThemeController = staticCompositionLocalOf { ThemeController(AppTheme.OCEAN) }
 
 @Composable
-fun NoceanTheme(theme: AppTheme, onThemeChange: (AppTheme) -> Unit, content: @Composable () -> Unit) {
-    val dark = !theme.forceLight && isSystemInDarkTheme()
+fun NoceanTheme(
+    theme: AppTheme,
+    mode: ThemeMode,
+    onThemeChange: (AppTheme) -> Unit,
+    onModeChange: (ThemeMode) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val dark = theme.resolveDark(isSystemInDarkTheme(), mode)
 
     val activity = LocalActivity.current as? ComponentActivity
     LaunchedEffect(activity, dark) {
@@ -330,7 +439,7 @@ fun NoceanTheme(theme: AppTheme, onThemeChange: (AppTheme) -> Unit, content: @Co
     CompositionLocalProvider(
         LocalGlass provides glass,
         LocalAuroraPhase provides phase,
-        LocalThemeController provides ThemeController(theme, onThemeChange),
+        LocalThemeController provides ThemeController(theme, mode, onThemeChange, onModeChange),
     ) {
         MaterialTheme(colorScheme = colors, typography = NoceanTypography) {
             CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)

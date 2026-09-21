@@ -1,0 +1,4 @@
+- New Tokyo Night theme, alongside Ocean, Pepper and Cherry
+- Auto / Light / Dark toggle in the menu. Ocean and Pepper follow it; Cherry is light-only and Tokyo Night dark-only, so the toggle greys out and the gold "i" says why
+- Pin notes to the top: long-press a card to pin, unpin or delete
+- Search by plain substring, fuzzy matching or a regular expression. Tap the badge in the search field to cycle; the choice is remembered

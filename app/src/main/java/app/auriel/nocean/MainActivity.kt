@@ -31,6 +31,7 @@ import app.auriel.nocean.ui.Aurora
 import app.auriel.nocean.ui.EditorScreen
 import app.auriel.nocean.ui.NoceanTheme
 import app.auriel.nocean.ui.NoteListScreen
+import app.auriel.nocean.ui.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 
@@ -49,10 +50,19 @@ class MainActivity : ComponentActivity() {
             var theme by rememberSaveable {
                 mutableStateOf(AppTheme.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: AppTheme.OCEAN)
             }
-            NoceanTheme(theme, onThemeChange = {
-                theme = it
-                prefs.edit().putString("theme", it.name).apply()
-            }) { NoceanApp(repo, incomingShare) }
+            var mode by rememberSaveable { mutableStateOf(ThemeMode.byName(prefs.getString("themeMode", null))) }
+            NoceanTheme(
+                theme = theme,
+                mode = mode,
+                onThemeChange = {
+                    theme = it
+                    prefs.edit().putString("theme", it.name).apply()
+                },
+                onModeChange = {
+                    mode = it
+                    prefs.edit().putString("themeMode", it.name).apply()
+                },
+            ) { NoceanApp(repo, incomingShare) }
         }
     }
 

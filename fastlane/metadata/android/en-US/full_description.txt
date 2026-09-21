@@ -8,7 +8,10 @@
 <li><b>Fonts, offline:</b> Inter, Lora, Playfair Display, DM Serif Display, Nunito, Oswald, Caveat and Geist Mono ship inside the app. No network or Play Services needed</li>
 <li><b>Inline media:</b> insert images, videos and audio. Tap one to open a full-screen viewer with pinch-zoom, or a player</li>
 <li><b>Zip backup:</b> export every note and its media to one .zip and restore it on any device. On import, a note replaces an existing one only if it's newer</li>
+<li><b>Pinned notes:</b> long-press a card to pin it to the top of the list. Pinning doesn't change the note's edited date</li>
+<li><b>Three ways to search:</b> plain substring, fuzzy subsequence matching, or a case-insensitive regular expression. Tap the badge in the search field to cycle; the choice is remembered</li>
 <li><b>Share:</b> send a note's text to any app, or share text into Nocean to save it as a new note</li>
 <li><b>Note info:</b> word, character and paragraph counts, media totals, and created/edited dates</li>
-<li><b>Three themes:</b> Ocean, Pepper and Cherry, with a frosted-glass look (real blur on Android 12+)</li>
+<li><b>Four themes:</b> Ocean, Pepper, Cherry and Tokyo Night, with a frosted-glass look (real blur on Android 12+)</li>
+<li><b>Light and dark:</b> an Auto / Light / Dark toggle. Ocean and Pepper follow it; Cherry is light-only and Tokyo Night is dark-only</li>
 </ul>

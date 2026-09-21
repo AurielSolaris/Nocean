@@ -8,6 +8,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,13 +35,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -60,13 +66,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.auriel.nocean.data.Note
 import app.auriel.nocean.data.NoteRepository
@@ -88,8 +102,10 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
     val hazeState = rememberHazeState()
     val notes by repo.notes.collectAsStateWithLifecycle()
 
+    val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var searchMode by rememberSaveable { mutableStateOf(NoteSearchMode.byName(prefs.getString("searchMode", null))) }
     var menuOpen by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Note?>(null) }
@@ -100,12 +116,8 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
         if (gridState.firstVisibleItemIndex == 0) gridState.scrollToItem(0)
     }
 
-    val visible by remember(notes) {
-        derivedStateOf {
-            if (query.isBlank()) notes
-            else notes.filter { it.title.contains(query, true) || it.body.text.contains(query, true) }
-        }
-    }
+    val result by remember(notes) { derivedStateOf { searchNotes(notes, query, searchMode) } }
+    val visible = result.notes
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -145,7 +157,8 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                         note = note,
                         modifier = Modifier.animateItem(),
                         onClick = { onOpen(note.id) },
-                        onLongClick = { pendingDelete = note },
+                        onTogglePin = { repo.setPinned(note.id, !note.pinned) },
+                        onDelete = { pendingDelete = note },
                     )
                 }
             }
@@ -155,7 +168,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                 enter = fadeIn() + scaleIn(initialScale = 0.9f),
                 exit = fadeOut(),
             ) {
-                EmptyState(filtered = query.isNotBlank())
+                EmptyState(filtered = query.isNotBlank(), error = result.error)
             }
         }
 
@@ -196,6 +209,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         val themes = LocalThemeController.current
+                        val systemDark = isSystemInDarkTheme()
                         for (option in AppTheme.entries) {
                             DropdownMenuItem(
                                 text = { Text("${option.label} theme") },
@@ -203,7 +217,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                                     Box(
                                         Modifier
                                             .size(18.dp)
-                                            .background(option.colors(!option.forceLight && LocalGlass.current.dark).primary, CircleShape),
+                                            .background(option.colors(option.resolveDark(systemDark, themes.mode)).primary, CircleShape),
                                     )
                                 },
                                 trailingIcon = {
@@ -215,6 +229,8 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                                 },
                             )
                         }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        ModePicker(themes)
                         HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         DropdownMenuItem(
                             text = { Text("Export to .zip") },
@@ -236,7 +252,17 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                 }
             }
             AnimatedVisibility(visible = searching) {
-                SearchField(query, onChange = { query = it }, modifier = Modifier.padding(top = 12.dp, end = 8.dp))
+                SearchField(
+                    query = query,
+                    mode = searchMode,
+                    error = result.error,
+                    onChange = { query = it },
+                    onCycleMode = {
+                        searchMode = searchMode.next()
+                        prefs.edit().putString("searchMode", searchMode.name).apply()
+                    },
+                    modifier = Modifier.padding(top = 12.dp, end = 8.dp),
+                )
             }
         }
 
@@ -267,20 +293,176 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
     }
 }
 
+/**
+ * Auto / Light / Dark segmented control. Only Ocean and Pepper render both modes, so under a
+ * single-mode theme the row is greyed out, shows that theme's fixed mode and stops responding --
+ * the info button explains why. The stored choice is untouched and returns with a dual-mode theme.
+ */
+@Composable
+private fun ModePicker(themes: ThemeController) {
+    val colors = MaterialTheme.colorScheme
+    val enabled = themes.current.followsMode
+    // A fixed theme shows its own mode as the active segment, so the row never contradicts the screen.
+    val shown = when {
+        themes.current.forceDark -> ThemeMode.DARK
+        themes.current.forceLight -> ThemeMode.LIGHT
+        else -> themes.mode
+    }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("APPEARANCE", style = MonoSmall, color = colors.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            AppearanceInfoButton(themes.current)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier
+                .alpha(if (enabled) 1f else 0.45f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.onSurface.copy(alpha = 0.07f))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            for (option in ThemeMode.entries) {
+                val selected = shown == option
+                val interaction = remember { MutableInteractionSource() }
+                val fill = when {
+                    !selected -> Color.Transparent
+                    enabled -> colors.primary
+                    else -> colors.onSurface.copy(alpha = 0.22f)   // inert grey for a locked mode
+                }
+                Box(
+                    Modifier
+                        .then(if (enabled) Modifier.pressScale(interaction, 0.94f) else Modifier)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(fill)
+                        .combinedClickable(
+                            interaction,
+                            indication = null,
+                            enabled = enabled,
+                            onClick = { themes.selectMode(option) },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected && enabled) colors.onPrimary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Tap for a short note on which themes honour the light/dark choice. */
+@Composable
+private fun AppearanceInfoButton(theme: AppTheme) {
+    val colors = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    // Gold rather than the muted label grey: the icon has to look like something worth tapping.
+    val gold = LocalGlass.current.hint
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Icon(
+            Icons.Outlined.Info,
+            "About appearance",
+            Modifier
+                .size(17.dp)
+                .clip(CircleShape)
+                .background(gold.copy(alpha = 0.16f))
+                .clickable { open = !open },
+            tint = gold,
+        )
+        if (open) {
+            Popup(
+                alignment = Alignment.TopStart,
+                // Clears the segmented row below, so the callout never hides the control it describes.
+                offset = with(density) { IntOffset(-(116.dp).roundToPx(), 62.dp.roundToPx()) },
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Column(
+                    Modifier
+                        .width(240.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .border(1.dp, colors.outline.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                ) {
+                    Text("Light and dark", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Ocean and Pepper are drawn in both modes, so they follow this setting. " +
+                            "Cherry is a light-only palette and Tokyo Night is dark-only, so they ignore it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    if (!theme.followsMode) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "${theme.label.uppercase()} IS ALWAYS ${if (theme.forceDark) "DARK" else "LIGHT"}",
+                            style = MonoSmall,
+                            color = gold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NoteCard(note: Note, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun NoteCard(
+    note: Note,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val glass = LocalGlass.current
     val interaction = remember { MutableInteractionSource() }
+    var actionsOpen by remember { mutableStateOf(false) }
     Column(
         modifier
             .pressScale(interaction)
-            .glass(null, RoundedCornerShape(22.dp), tint = glass.cardTint)
-            .combinedClickable(interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
+            .glass(null, RoundedCornerShape(22.dp), tint = if (note.pinned) glass.pinnedCardTint else glass.cardTint)
+            .combinedClickable(interaction, indication = null, onLongClick = { actionsOpen = true }, onClick = onClick)
             .padding(16.dp),
     ) {
+        NoteActionsMenu(
+            expanded = actionsOpen,
+            pinned = note.pinned,
+            onDismiss = { actionsOpen = false },
+            onTogglePin = {
+                actionsOpen = false
+                onTogglePin()
+            },
+            onDelete = {
+                actionsOpen = false
+                onDelete()
+            },
+        )
         if (note.title.isNotBlank()) {
-            Text(note.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    note.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (note.pinned) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        "Pinned",
+                        Modifier.size(14.dp).padding(top = 2.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
         }
         if (note.preview.isNotBlank()) {
@@ -294,6 +476,10 @@ private fun NoteCard(note: Note, modifier: Modifier, onClick: () -> Unit, onLong
             Spacer(Modifier.height(10.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (note.pinned && note.title.isBlank()) {
+                Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+            }
             Text(formatTime(note.updatedAt), style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (note.mediaCount > 0) {
                 Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -303,28 +489,118 @@ private fun NoteCard(note: Note, modifier: Modifier, onClick: () -> Unit, onLong
     }
 }
 
+/** Long-press actions for a single card: pin to the top, or delete. */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val glass = LocalGlass.current
-    Row(
-        modifier.fillMaxWidth().glass(null, RoundedCornerShape(16.dp), tint = glass.cardTint).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun NoteActionsMenu(
+    expanded: Boolean,
+    pinned: Boolean,
+    onDismiss: () -> Unit,
+    onTogglePin: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text("Search notes", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DropdownMenuItem(
+            text = { Text(if (pinned) "Unpin" else "Pin to top") },
+            leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+            onClick = onTogglePin,
+        )
+        DropdownMenuItem(
+            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
+            onClick = onDelete,
+        )
+    }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    mode: NoteSearchMode,
+    error: String?,
+    onChange: (String) -> Unit,
+    onCycleMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val glass = LocalGlass.current
+    val colors = MaterialTheme.colorScheme
+    val invalid = error != null
+    // Opening search should put the caret in the field; there is nothing else to tap here.
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(modifier.fillMaxWidth().glass(null, RoundedCornerShape(16.dp), tint = glass.cardTint).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.Search,
+                null,
+                Modifier.size(18.dp),
+                tint = if (invalid) colors.error else colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(mode.hint, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onChange,
+                    singleLine = true,
+                    // A pattern reads far better in a monospace face.
+                    textStyle = MaterialTheme.typography.bodyLarge.let {
+                        it.copy(color = colors.onSurface, fontFamily = if (mode == NoteSearchMode.REGEX) Mono else it.fontFamily)
+                    },
+                    cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+            Spacer(Modifier.width(8.dp))
+            SearchModeChip(mode, onCycleMode)
+        }
+        AnimatedVisibility(visible = invalid) {
+            Text(
+                error.orEmpty().uppercase(),
+                style = MonoSmall,
+                color = colors.error,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 28.dp, top = 8.dp, end = 8.dp),
             )
         }
+    }
+}
+
+/** Tap to cycle plain → fuzzy → regex; the badge shows which mode is live. */
+@Composable
+private fun SearchModeChip(mode: NoteSearchMode, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val active = mode != NoteSearchMode.PLAIN
+    Row(
+        Modifier
+            .pressScale(interaction, 0.9f)
+            .background(
+                if (active) colors.primary.copy(alpha = 0.16f) else colors.onSurface.copy(alpha = 0.07f),
+                RoundedCornerShape(10.dp),
+            )
+            .combinedClickable(interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            mode.badge,
+            style = MonoSmall.copy(fontSize = 12.sp),
+            color = if (active) colors.primary else colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            mode.label.uppercase(),
+            style = MonoSmall,
+            color = if (active) colors.primary else colors.onSurfaceVariant,
+        )
     }
 }
 
@@ -347,17 +623,23 @@ private fun NewNoteButton(hazeState: HazeState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(filtered: Boolean) {
+private fun EmptyState(filtered: Boolean, error: String?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
         Icon(Icons.Rounded.EditNote, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         Spacer(Modifier.height(12.dp))
-        Text(if (filtered) "No matches" else "A calm place for your thoughts", style = MaterialTheme.typography.titleMedium)
+        val title = when {
+            error != null -> "Incomplete pattern"
+            filtered -> "No matches"
+            else -> "A calm place for your thoughts"
+        }
+        val caption = when {
+            error != null -> "KEEP TYPING, OR SWITCH SEARCH MODE"
+            filtered -> "TRY A DIFFERENT SEARCH MODE"
+            else -> "TAP NEW NOTE TO BEGIN"
+        }
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
-        Text(
-            if (filtered) "TRY A DIFFERENT SEARCH" else "TAP NEW NOTE TO BEGIN",
-            style = MonoSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(caption, style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

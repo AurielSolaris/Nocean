@@ -16,27 +16,56 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
 - **Google Fonts, offline:** Inter, Lora, Playfair Display, DM Serif Display, Nunito, Oswald, Caveat and Geist Mono are bundled in the APK, so no network or Play Services are needed
 - **Inline media:** insert images, videos and audio. Tap one to open a full-screen viewer with pinch-zoom, or a player with glass transport controls
 - **Zip import / export:** back up every note and its media to a single `.zip` and restore it on any device. On import, a note only replaces an existing one if it's newer
+- **Pinned notes:** long-press a card to pin it to the top of the list, unpin it, or delete it. Pinning doesn't change the note's edited date
+- **Three ways to search:** plain substring, fuzzy subsequence matching (`hrbrjrnl` finds *Harbor journal*), or a case-insensitive regular expression. Tap the badge in the search field to cycle; the choice is remembered, and an incomplete pattern is reported inline instead of silently matching nothing
 - **Share:** send a note's text to any app, or share text *into* Nocean from other apps to save it as a new note
 - **Note info:** word, character and paragraph counts, media totals, and created/edited dates
-- **Three themes:** Ocean, Pepper and Cherry, switched from the ⋯ menu
+- **Four themes:** Ocean, Pepper, Cherry and Tokyo Night, switched from the ⋯ menu, plus an Auto / Light / Dark toggle
 - **Fully offline and private:** the app has no `INTERNET` permission, and all data stays in app-private storage
 
 ## Themes
 
-| Ocean | Pepper | Cherry |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/01-list-ocean.jpg" width="220" alt="Ocean theme"> | <img src="docs/screenshots/05-list-pepper.jpg" width="220" alt="Pepper theme"> | <img src="docs/screenshots/07-list-cherry.jpg" width="220" alt="Cherry theme"> |
-| <img src="docs/screenshots/02-editor-ocean.jpg" width="220" alt="Ocean editor"> | <img src="docs/screenshots/06-editor-pepper.jpg" width="220" alt="Pepper editor"> | <img src="docs/screenshots/08-editor-cherry.jpg" width="220" alt="Cherry editor"> |
+| Ocean | Pepper | Cherry | Tokyo Night |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/01-list-ocean.jpg" width="200" alt="Ocean theme"> | <img src="docs/screenshots/05-list-pepper.jpg" width="200" alt="Pepper theme"> | <img src="docs/screenshots/07-list-cherry.jpg" width="200" alt="Cherry theme"> | <img src="docs/screenshots/10-list-tokyo.jpg" width="200" alt="Tokyo Night theme"> |
 
-- **Ocean:** IBM Carbon blues (Blue 60 `#0F62FE`) over zinc neutrals. Follows system light/dark.
-- **Pepper:** the red theme from [PeppertinoCSS](https://www.npmjs.com/package/@auriel/peppertino) (`hsl(356 99% 46%)`, with an amber → coral gradient). Follows system light/dark.
-- **Cherry:** Solarized Light with the yellow swapped for pastel and solid pink. Always light.
+- **Ocean:** IBM Carbon blues (Blue 60 `#0F62FE`) over zinc neutrals. Light and dark.
+- **Pepper:** the red theme from [PeppertinoCSS](https://www.npmjs.com/package/@auriel/peppertino) (`hsl(356 99% 46%)`, with an amber → coral gradient). Light and dark.
+- **Cherry:** Solarized Light with the yellow swapped for pastel and solid pink. Light only.
+- **Tokyo Night:** the `night` variant of [tokyo-night-vscode-theme](https://github.com/enkia/tokyo-night-vscode-theme) — `#1a1b26` ground, `#7aa2f7` blue, `#bb9af7` magenta. Dark only, and its aurora is kept faint so the flat deep navy stays the point.
+
+### Light and dark
+
+<p align="center">
+  <img src="docs/screenshots/12-appearance-ocean.jpg" width="240" alt="Appearance toggle in the ⋯ menu">
+  <img src="docs/screenshots/02-editor-ocean.jpg" width="240" alt="Ocean editor">
+  <img src="docs/screenshots/06-editor-pepper.jpg" width="240" alt="Pepper editor">
+</p>
+
+The ⋯ menu carries an **Auto / Light / Dark** toggle. Auto follows the system setting. Ocean and Pepper are drawn in both modes and honour it; Cherry is light-only and Tokyo Night is dark-only, so under those two the toggle is greyed out, shows that theme's fixed mode, and stops responding — the gold **i** beside it explains why. The stored choice is left alone and comes back when a dual-mode theme is selected again.
+
+### Search
+
+<p align="center">
+  <img src="docs/screenshots/11-search-tokyo.jpg" width="240" alt="Fuzzy search in the Tokyo Night theme">
+</p>
+
+The badge in the search field cycles **ABC PLAIN → ~ FUZZY → .\* REGEX**:
+
+| Mode | Matches | Order |
+| --- | --- | --- |
+| Plain | case-insensitive substring | pinned first, then newest edited |
+| Fuzzy | the query as a subsequence, the way a command palette does | ranked by how tightly the characters cluster, with a bonus for a title hit |
+| Regex | `Regex(query, IGNORE_CASE)` against title and body | pinned first, then newest edited |
+
+In regex mode the field switches to a monospace face, and a pattern that doesn't compile yet shows the reason under the field rather than reading as "no matches".
 
 UI type is **Inter**, with **Geist Mono** (an SF Mono-style monospace) for metadata.
 
 <p align="center">
-  <img src="docs/screenshots/04-info-ocean.jpg" width="240" alt="Note info page">
-  <img src="docs/screenshots/09-viewer-ocean.jpg" width="240" alt="Image viewer">
+  <img src="docs/screenshots/08-editor-cherry.jpg" width="220" alt="Cherry editor">
+  <img src="docs/screenshots/04-info-ocean.jpg" width="220" alt="Note info page">
+  <img src="docs/screenshots/09-viewer-ocean.jpg" width="220" alt="Image viewer">
 </p>
 
 ## Requirements
@@ -77,7 +106,10 @@ app/src/main/java/app/auriel/nocean
 │   ├── Spans.kt             Bold / Italic / Font / Heading / Media spans
 │   ├── MediaRenderer.kt     Async, cached inline previews
 │   └── NoteFonts.kt         Bundled Google Fonts catalog
-└── ui/                      Compose screens, glass components, themes
+└── ui/
+    ├── NoteSearch.kt         Plain / fuzzy / regex matching and ranking
+    ├── Theme.kt              Four palettes, the light/dark resolution, glass and aurora
+    └── …                     Compose screens and glass components
 ```
 
 **Storage format.** Each note is a JSON file holding plain text plus a list of style ranges:
@@ -94,9 +126,12 @@ app/src/main/java/app/auriel/nocean
       { "type": "image", "start": 176, "end": 177, "value": "3f2c….png", "label": "sunset.png" }
     ]
   },
-  "createdAt": 1789600000000, "updatedAt": 1789600000000
+  "createdAt": 1789600000000, "updatedAt": 1789600000000,
+  "pinned": true
 }
 ```
+
+`pinned` defaults to `false`, so notes written by 0.1.0 load unchanged.
 
 Media sits in the text as a single object-replacement character (`U+FFFC`) with a media span on it. The file itself lives in the app's `media/` folder.
 

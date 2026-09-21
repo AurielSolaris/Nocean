@@ -135,7 +135,8 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
             return
         }
         if (existing != null && existing.title == title && existing.body == body) return
-        repo.save(Note(noteId, title, body, createdAt, System.currentTimeMillis()))
+        // pinned is owned by the list screen, so carry the existing value through an edit.
+        repo.save(Note(noteId, title, body, createdAt, System.currentTimeMillis(), pinned = existing?.pinned == true))
     }
 
     fun close() {
