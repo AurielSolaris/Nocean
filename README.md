@@ -5,6 +5,16 @@
 Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fully offline rich-text notes app for Android, written in Kotlin with Jetpack Compose and wrapped in a frosted-glass UI.
 
 <p align="center">
+  <a href="https://f-droid.org/packages/app.auriel.nocean/">
+    <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="70">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://f-droid.org/packages/app.auriel.nocean/"><img src="https://img.shields.io/f-droid/v/app.auriel.nocean?logo=f-droid&label=F-Droid" alt="Version on F-Droid"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/01-list-ocean.jpg" width="240" alt="Notes list, Ocean theme">
   <img src="docs/screenshots/02-editor-ocean.jpg" width="240" alt="Rich text editor with an inline image">
   <img src="docs/screenshots/03-fonts-ocean.jpg" width="240" alt="Google Fonts picker">
