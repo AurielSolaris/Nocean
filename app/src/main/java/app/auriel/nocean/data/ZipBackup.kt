@@ -27,7 +27,7 @@ object ZipBackup {
 
     suspend fun export(repo: NoteRepository, out: OutputStream): Int = withContext(Dispatchers.IO) {
         repo.withDiskLock {
-            val notes = repo.notes.value
+            val notes = repo.notes.value.filter { it.deletedAt == null }
             ZipOutputStream(out.buffered()).use { zip ->
                 val manifest = Manifest(FORMAT, 1, System.currentTimeMillis(), notes.size)
                 zip.putEntry("manifest.json", NoteRepository.json.encodeToString(Manifest.serializer(), manifest))

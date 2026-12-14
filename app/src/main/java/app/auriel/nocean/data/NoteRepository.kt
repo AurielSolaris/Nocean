@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +24,10 @@ import java.util.UUID
  * Offline storage: each note is a JSON file in filesDir/notes, media files live in filesDir/media.
  * The in-memory list is the source of truth for the UI and is written through to disk.
  */
-class NoteRepository private constructor(context: Context) {
+class NoteRepository internal constructor(filesDir: File) {
 
-    private val appContext = context.applicationContext
-    private val notesDir = File(appContext.filesDir, "notes").apply { mkdirs() }
-    private val mediaDir = File(appContext.filesDir, "media").apply { mkdirs() }
+    private val notesDir = File(filesDir, "notes").apply { mkdirs() }
+    private val mediaDir = File(filesDir, "media").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val diskLock = Mutex()
 
@@ -54,9 +54,14 @@ class NoteRepository private constructor(context: Context) {
     fun get(id: String): Note? = _notes.value.firstOrNull { it.id == id }
 
     /** Updates memory immediately and persists in the background. */
-    fun save(note: Note) {
+    fun save(note: Note): Job {
         _notes.update { list -> (list.filterNot { it.id == note.id } + note).sortedWith(listOrder) }
-        scope.launch { diskLock.withLock { writeNote(note) } }
+        return scope.launch {
+            diskLock.withLock {
+                // A newer edit, trash action or restore may already have superseded this save.
+                if (get(note.id) == note) writeNote(note)
+            }
+        }
     }
 
     /** Toggles the pin without touching updatedAt, so pinning never reorders the note by date. */
@@ -66,23 +71,34 @@ class NoteRepository private constructor(context: Context) {
         save(note.copy(pinned = pinned))
     }
 
-    fun delete(id: String) {
-        val removed = get(id) ?: return
-        _notes.update { list -> list.filterNot { it.id == id } }
-        scope.launch {
-            diskLock.withLock {
-                File(notesDir, "$id.json").delete()
-                val stillUsed = _notes.value.flatMap { it.mediaFiles() }.toSet()
-                removed.mediaFiles().filterNot { it in stillUsed }.forEach { mediaFile(it).delete() }
-            }
+    fun moveToTrash(id: String): Job? {
+        val note = get(id) ?: return null
+        if (note.deletedAt != null) return null
+        return save(note.copy(deletedAt = System.currentTimeMillis()))
+    }
+
+    fun restore(id: String) {
+        val note = get(id) ?: return
+        if (note.deletedAt != null) save(note.copy(deletedAt = null))
+    }
+
+    fun deleteForever(id: String) = scope.launch {
+        diskLock.withLock {
+            val removed = get(id) ?: return@withLock
+            if (removed.deletedAt == null) return@withLock
+            val file = File(notesDir, "$id.json")
+            if (file.exists() && !file.delete()) return@withLock
+            _notes.update { list -> list.filterNot { it.id == id } }
+            val stillUsed = _notes.value.flatMap { it.mediaFiles() }.toSet()
+            removed.mediaFiles().filterNot { it in stillUsed }.forEach { mediaFile(it).delete() }
         }
     }
 
     fun mediaFile(name: String) = File(mediaDir, File(name).name)
 
     /** Copies a picked file into private storage. */
-    suspend fun importMedia(uri: Uri): ImportedMedia? = withContext(Dispatchers.IO) {
-        val resolver = appContext.contentResolver
+    suspend fun importMedia(context: Context, uri: Uri): ImportedMedia? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
         val mime = resolver.getType(uri)
         val kind = MediaKind.fromMime(mime) ?: return@withContext null
         val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -100,7 +116,7 @@ class NoteRepository private constructor(context: Context) {
         var count = 0
         for (note in imported) {
             val existing = get(note.id)
-            if (existing != null && existing.updatedAt >= note.updatedAt) continue
+            if (existing != null && (existing.deletedAt != null || existing.updatedAt >= note.updatedAt)) continue
             _notes.update { list -> list.filterNot { it.id == note.id } + note }
             writeNote(note)
             count++
@@ -137,7 +153,7 @@ class NoteRepository private constructor(context: Context) {
         @Volatile private var instance: NoteRepository? = null
         fun get(context: Context): NoteRepository =
             instance ?: synchronized(this) {
-                instance ?: NoteRepository(context.applicationContext).also { instance = it }
+                instance ?: NoteRepository(context.applicationContext.filesDir).also { instance = it }
             }
     }
 }

@@ -26,7 +26,8 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
 - **Google Fonts, offline:** Inter, Lora, Playfair Display, DM Serif Display, Nunito, Oswald, Caveat and Geist Mono are bundled in the APK, so no network or Play Services are needed
 - **Inline media:** insert images, videos and audio. Tap one to open a full-screen viewer with pinch-zoom, or a player with glass transport controls
 - **Zip import / export:** back up every note and its media to a single `.zip` and restore it on any device. On import, a note only replaces an existing one if it's newer
-- **Pinned notes:** long-press a card to pin it to the top of the list, unpin it, or delete it. Pinning doesn't change the note's edited date
+- **Pinned notes:** long-press a card to pin it to the top of the list, unpin it, or move it to Trash. Pinning doesn't change the note's edited date
+- **Trash** — Open More → Trash and tap a note to restore it or delete it forever. Notes and attachments stay in Trash until you remove them. ZIP backups exclude Trash.
 - **Three ways to search:** plain substring, fuzzy subsequence matching (`hrbrjrnl` finds *Harbor journal*), or a case-insensitive regular expression. Tap the badge in the search field to cycle; the choice is remembered, and an incomplete pattern is reported inline instead of silently matching nothing
 - **Share:** send a note's text to any app, or share text *into* Nocean from other apps to save it as a new note
 - **Note info:** word, character and paragraph counts, media totals, and created/edited dates
@@ -163,6 +164,10 @@ Nocean is tuned to stay smooth on modest hardware (about 4 GB RAM, 4 cores / 8 t
 - The animated backdrop updates at about 15 fps, which looks identical to 60 fps for such slow motion and means the glass blur recomputes a quarter as often. It pauses when the app is in the background.
 - Each keystroke only touches the spans near the edit, and heading normalization is skipped when a note has no headings.
 - Release builds are shrunk with R8 (roughly 64 MB debug → 4 MB release).
+
+## Community contributions
+
+- [@Dune9201](https://github.com/Dune9201) suggested [Trash for deleted notes](https://github.com/AurielSolaris/Nocean/issues/1), introduced in [Nocean 0.2.1](https://github.com/AurielSolaris/Nocean/releases/tag/v0.2.1).
 
 ## License
 

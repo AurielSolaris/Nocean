@@ -21,8 +21,8 @@ android {
         applicationId = "app.auriel.nocean"
         minSdk = 29 // Android 10
         targetSdk = 36 // Android 16
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     signingConfigs {
@@ -67,6 +67,7 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.19.0")

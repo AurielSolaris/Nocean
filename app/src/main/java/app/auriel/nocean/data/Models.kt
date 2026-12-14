@@ -11,6 +11,7 @@ data class Note(
     val updatedAt: Long,
     /** Pinned notes sort ahead of every unpinned note, still newest-edited first among themselves. */
     val pinned: Boolean = false,
+    val deletedAt: Long? = null,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.text.isBlank()
 

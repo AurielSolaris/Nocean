@@ -42,6 +42,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PushPin
@@ -100,7 +103,12 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val hazeState = rememberHazeState()
-    val notes by repo.notes.collectAsStateWithLifecycle()
+    val allNotes by repo.notes.collectAsStateWithLifecycle()
+    var inTrash by rememberSaveable { mutableStateOf(false) }
+    val notes = remember(allNotes, inTrash) {
+        if (inTrash) allNotes.filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
+        else allNotes.filter { it.deletedAt == null }
+    }
 
     val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -110,7 +118,17 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
     var toast by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Note?>(null) }
     var headerHeight by remember { mutableStateOf(140.dp) }
-    val gridState = rememberLazyStaggeredGridState()
+    val mainGrid = rememberLazyStaggeredGridState()
+    val trashGrid = rememberLazyStaggeredGridState()
+    val gridState = if (inTrash) trashGrid else mainGrid
+    fun switchList() {
+        inTrash = !inTrash
+        query = ""
+        searching = false
+        menuOpen = false
+        pendingDelete = null
+    }
+    BackHandler(enabled = inTrash) { switchList() }
     // Header height is measured after first layout (and changes with search); keep the list pinned to the top.
     LaunchedEffect(headerHeight) {
         if (gridState.firstVisibleItemIndex == 0) gridState.scrollToItem(0)
@@ -157,7 +175,12 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                         note = note,
                         modifier = Modifier.animateItem(),
                         onClick = { onOpen(note.id) },
-                        onTogglePin = { repo.setPinned(note.id, !note.pinned) },
+                        onPrimaryAction = {
+                            if (inTrash) {
+                                repo.restore(note.id)
+                                toast = "Note restored"
+                            } else repo.setPinned(note.id, !note.pinned)
+                        },
                         onDelete = { pendingDelete = note },
                     )
                 }
@@ -168,7 +191,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                 enter = fadeIn() + scaleIn(initialScale = 0.9f),
                 exit = fadeOut(),
             ) {
-                EmptyState(filtered = query.isNotBlank(), error = result.error)
+                EmptyState(inTrash, filtered = query.isNotBlank(), error = result.error)
             }
         }
 
@@ -183,8 +206,12 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                 .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (inTrash) {
+                    GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back to notes", hazeState = null) { switchList() }
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f)) {
-                    Text("Nocean", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp))
+                    Text(if (inTrash) "Trash" else "Nocean", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp))
                     Text(
                         "${notes.size} ${if (notes.size == 1) "NOTE" else "NOTES"} · OFFLINE",
                         style = MonoSmall,
@@ -200,7 +227,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                     if (!searching) query = ""
                 }
                 Spacer(Modifier.width(8.dp))
-                Box {
+                if (!inTrash) Box {
                     GlassIconButton(Icons.Rounded.MoreHoriz, "More", hazeState = null) { menuOpen = true }
                     DropdownMenu(
                         expanded = menuOpen,
@@ -208,6 +235,11 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                         shape = RoundedCornerShape(18.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Trash") },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                            onClick = { switchList() },
+                        )
                         val themes = LocalThemeController.current
                         val systemDark = isSystemInDarkTheme()
                         for (option in AppTheme.entries) {
@@ -272,18 +304,25 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             GlassToast(toast, hazeState, onShown = { toast = null }, modifier = Modifier.padding(bottom = 12.dp))
-            NewNoteButton(hazeState, onCreate)
+            if (!inTrash) NewNoteButton(hazeState, onCreate)
         }
     }
 
     pendingDelete?.let { note ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete note?") },
-            text = { Text("“${note.title.ifBlank { "Untitled" }}” and its media will be removed from this device.") },
+            title = { Text(if (inTrash) "Delete forever?" else "Move to Trash?") },
+            text = {
+                val name = note.title.ifBlank { "Untitled" }
+                Text(if (inTrash) "“$name” will be permanently deleted. This cannot be undone."
+                     else "You can restore “$name” and its media from Trash.")
+            },
             confirmButton = {
-                TextButton(onClick = { repo.delete(note.id); pendingDelete = null }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = {
+                    if (inTrash) repo.deleteForever(note.id) else repo.moveToTrash(note.id)
+                    pendingDelete = null
+                }) {
+                    Text(if (inTrash) "Delete forever" else "Move to Trash", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
@@ -418,7 +457,7 @@ private fun NoteCard(
     note: Note,
     modifier: Modifier,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit,
+    onPrimaryAction: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val glass = LocalGlass.current
@@ -428,16 +467,17 @@ private fun NoteCard(
         modifier
             .pressScale(interaction)
             .glass(null, RoundedCornerShape(22.dp), tint = if (note.pinned) glass.pinnedCardTint else glass.cardTint)
-            .combinedClickable(interaction, indication = null, onLongClick = { actionsOpen = true }, onClick = onClick)
+            .combinedClickable(interaction, indication = null, onLongClick = { actionsOpen = true }, onClick = { if (note.deletedAt != null) actionsOpen = true else onClick() })
             .padding(16.dp),
     ) {
         NoteActionsMenu(
             expanded = actionsOpen,
             pinned = note.pinned,
+            inTrash = note.deletedAt != null,
             onDismiss = { actionsOpen = false },
-            onTogglePin = {
+            onPrimaryAction = {
                 actionsOpen = false
-                onTogglePin()
+                onPrimaryAction()
             },
             onDelete = {
                 actionsOpen = false
@@ -489,13 +529,14 @@ private fun NoteCard(
     }
 }
 
-/** Long-press actions for a single card: pin to the top, or delete. */
+/** Actions for active and trashed notes. */
 @Composable
 private fun NoteActionsMenu(
     expanded: Boolean,
     pinned: Boolean,
+    inTrash: Boolean,
     onDismiss: () -> Unit,
-    onTogglePin: () -> Unit,
+    onPrimaryAction: () -> Unit,
     onDelete: () -> Unit,
 ) {
     DropdownMenu(
@@ -505,12 +546,12 @@ private fun NoteActionsMenu(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         DropdownMenuItem(
-            text = { Text(if (pinned) "Unpin" else "Pin to top") },
-            leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
-            onClick = onTogglePin,
+            text = { Text(if (inTrash) "Restore" else if (pinned) "Unpin" else "Pin to top") },
+            leadingIcon = { Icon(if (inTrash) Icons.Rounded.Restore else Icons.Rounded.PushPin, null) },
+            onClick = onPrimaryAction,
         )
         DropdownMenuItem(
-            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+            text = { Text(if (inTrash) "Delete forever" else "Move to Trash", color = MaterialTheme.colorScheme.error) },
             leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
             onClick = onDelete,
         )
@@ -623,18 +664,20 @@ private fun NewNoteButton(hazeState: HazeState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(filtered: Boolean, error: String?) {
+private fun EmptyState(inTrash: Boolean, filtered: Boolean, error: String?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
         Icon(Icons.Rounded.EditNote, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         Spacer(Modifier.height(12.dp))
         val title = when {
             error != null -> "Incomplete pattern"
             filtered -> "No matches"
+            inTrash -> "Trash is empty"
             else -> "A calm place for your thoughts"
         }
         val caption = when {
             error != null -> "KEEP TYPING, OR SWITCH SEARCH MODE"
             filtered -> "TRY A DIFFERENT SEARCH MODE"
+            inTrash -> "DELETED NOTES WILL APPEAR HERE"
             else -> "TAP NEW NOTE TO BEGIN"
         }
         Text(title, style = MaterialTheme.typography.titleMedium)

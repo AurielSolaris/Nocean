@@ -131,10 +131,10 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
         val body = editor.body()
         val existing = repo.get(noteId)
         if (title.isBlank() && body.text.isBlank()) {
-            if (existing != null) repo.delete(noteId)
+            if (existing != null) repo.moveToTrash(noteId)
             return
         }
-        if (existing != null && existing.title == title && existing.body == body) return
+        if (existing != null && existing.deletedAt == null && existing.title == title && existing.body == body) return
         // pinned is owned by the list screen, so carry the existing value through an edit.
         repo.save(Note(noteId, title, body, createdAt, System.currentTimeMillis(), pinned = existing?.pinned == true))
     }
@@ -168,7 +168,7 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
         uri ?: return
         tray = Tray.NONE
         scope.launch {
-            val media = repo.importMedia(uri)
+            val media = repo.importMedia(context, uri)
             if (media == null) toast = "That file type isn't supported"
             else {
                 editor.requestFocus()
@@ -254,7 +254,7 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
             }
             Spacer(Modifier.width(8.dp))
             // Destructive: tinted with the error color and always confirmed first.
-            GlassIconButton(Icons.Rounded.DeleteOutline, "Delete note", hazeState, tint = colors.error) { confirmDelete = true }
+            GlassIconButton(Icons.Rounded.DeleteOutline, "Move to Trash", hazeState, tint = colors.error) { confirmDelete = true }
         }
 
         // Formatting toolbar, riding above the keyboard
@@ -338,15 +338,16 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete note?") },
-            text = { Text("This note and its media will be removed from this device.") },
+            title = { Text("Move to Trash?") },
+            text = { Text("You can restore this note and its media from Trash.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
+                    persist()
                     deleted = true
-                    repo.delete(noteId)
+                    repo.moveToTrash(noteId)
                     onClose()
-                }) { Text("Delete", color = colors.error) }
+                }) { Text("Move to Trash", color = colors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             shape = RoundedCornerShape(28.dp),

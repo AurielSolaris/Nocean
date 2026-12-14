@@ -1,0 +1,2 @@
+- Deleted notes and their attachments now stay in Trash until you restore or permanently delete them.
+- Open More → Trash and tap a note to restore it or delete it forever. ZIP backups exclude Trash.
