@@ -1,14 +1,11 @@
 package app.auriel.nocean.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -37,9 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Image
 import androidx.activity.compose.BackHandler
@@ -49,10 +44,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +58,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,11 +80,9 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.auriel.nocean.data.Note
 import app.auriel.nocean.data.NoteRepository
-import app.auriel.nocean.data.ZipBackup
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -101,16 +92,17 @@ import java.time.format.DateTimeFormatter
 fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
+    val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
+    var settings by remember { mutableStateOf(NoteSettings.read(prefs)) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val hazeState = rememberHazeState()
     val allNotes by repo.notes.collectAsStateWithLifecycle()
     var inTrash by rememberSaveable { mutableStateOf(false) }
-    val notes = remember(allNotes, inTrash) {
+    val notes = remember(allNotes, inTrash, settings.order) {
         if (inTrash) allNotes.filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
-        else allNotes.filter { it.deletedAt == null }
+        else allNotes.filter { it.deletedAt == null }.sortedWith(settings.order.comparator)
     }
 
-    val prefs = remember(context) { context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var searchMode by rememberSaveable { mutableStateOf(NoteSearchMode.byName(prefs.getString("searchMode", null))) }
@@ -137,33 +129,19 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
     val result by remember(notes) { derivedStateOf { searchNotes(notes, query, searchMode) } }
     val visible = result.notes
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            toast = runCatching {
-                val count = context.contentResolver.openOutputStream(uri)!!.use { ZipBackup.export(repo, it) }
-                "Exported $count ${if (count == 1) "note" else "notes"}"
-            }.getOrElse { "Export failed: ${it.message}" }
-        }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            toast = runCatching {
-                val r = context.contentResolver.openInputStream(uri)!!.use { ZipBackup.import(repo, it) }
-                buildString {
-                    append("Imported ${r.notesImported} ${if (r.notesImported == 1) "note" else "notes"}")
-                    if (r.notesSkipped > 0) append(" · ${r.notesSkipped} already up to date")
-                }
-            }.getOrElse { "Import failed: ${it.message}" }
-        }
+    if (showSettings) {
+        SettingsScreen(repo, settings, {
+            settings = it
+            it.save(prefs)
+        }) { showSettings = false }
+        return
     }
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
             Aurora()
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Adaptive(160.dp),
+                columns = if (settings.list) StaggeredGridCells.Fixed(1) else StaggeredGridCells.Adaptive(160.dp),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = headerHeight + 8.dp, bottom = 128.dp),
@@ -173,6 +151,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                 items(visible, key = { it.id }) { note ->
                     NoteCard(
                         note = note,
+                        settings = settings,
                         modifier = Modifier.animateItem(),
                         onClick = { onOpen(note.id) },
                         onPrimaryAction = {
@@ -240,44 +219,12 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
                             leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                             onClick = { switchList() },
                         )
-                        val themes = LocalThemeController.current
-                        val systemDark = isSystemInDarkTheme()
-                        for (option in AppTheme.entries) {
-                            DropdownMenuItem(
-                                text = { Text("${option.label} theme") },
-                                leadingIcon = {
-                                    Box(
-                                        Modifier
-                                            .size(18.dp)
-                                            .background(option.colors(option.resolveDark(systemDark, themes.mode)).primary, CircleShape),
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (themes.current == option) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    themes.select(option)
-                                },
-                            )
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                        ModePicker(themes)
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         DropdownMenuItem(
-                            text = { Text("Export to .zip") },
-                            leadingIcon = { Icon(Icons.Rounded.Upload, null) },
+                            text = { Text("Settings") },
+                            leadingIcon = { Icon(Icons.Rounded.Settings, null) },
                             onClick = {
                                 menuOpen = false
-                                exportLauncher.launch("nocean-backup-${LocalDate.now()}.zip")
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Import from .zip") },
-                            leadingIcon = { Icon(Icons.Rounded.Download, null) },
-                            onClick = {
-                                menuOpen = false
-                                importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                                showSettings = true
                             },
                         )
                     }
@@ -338,7 +285,7 @@ fun NoteListScreen(repo: NoteRepository, onOpen: (String) -> Unit, onCreate: () 
  * the info button explains why. The stored choice is untouched and returns with a dual-mode theme.
  */
 @Composable
-private fun ModePicker(themes: ThemeController) {
+internal fun ModePicker(themes: ThemeController) {
     val colors = MaterialTheme.colorScheme
     val enabled = themes.current.followsMode
     // A fixed theme shows its own mode as the active segment, so the row never contradicts the screen.
@@ -349,7 +296,7 @@ private fun ModePicker(themes: ThemeController) {
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("APPEARANCE", style = MonoSmall, color = colors.onSurfaceVariant)
+            Text("COLOUR MODE", style = MonoSmall, color = colors.onSurfaceVariant)
             Spacer(Modifier.width(6.dp))
             AppearanceInfoButton(themes.current)
         }
@@ -454,6 +401,7 @@ private fun AppearanceInfoButton(theme: AppTheme) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteCard(
+    settings: NoteSettings,
     note: Note,
     modifier: Modifier,
     onClick: () -> Unit,
@@ -488,8 +436,10 @@ private fun NoteCard(
             Row(verticalAlignment = Alignment.Top) {
                 Text(
                     note.title,
+                    fontSize = (settings.textSize - 1).sp,
+                    lineHeight = (settings.textSize + 7).sp,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
+                    maxLines = settings.titleLines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -508,9 +458,11 @@ private fun NoteCard(
         if (note.preview.isNotBlank()) {
             Text(
                 note.preview,
+                fontSize = (settings.textSize - 3).sp,
+                lineHeight = (settings.textSize + 3).sp,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 7,
+                maxLines = settings.previewLines,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(10.dp))
@@ -520,7 +472,7 @@ private fun NoteCard(
                 Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
             }
-            Text(formatTime(note.updatedAt), style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(settings.date.format(note.updatedAt), style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             if (note.mediaCount > 0) {
                 Icon(Icons.Rounded.Image, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(" ${note.mediaCount}", style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

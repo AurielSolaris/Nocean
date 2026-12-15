@@ -82,6 +82,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.auriel.nocean.data.MEDIA_CHAR
+import app.auriel.nocean.EditorDraft
 import app.auriel.nocean.data.Note
 import app.auriel.nocean.data.NoteRepository
 import app.auriel.nocean.data.RichBody
@@ -97,14 +98,16 @@ import kotlinx.coroutines.launch
 private enum class Tray { NONE, FONTS, MEDIA }
 
 @Composable
-fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onClose: () -> Unit) {
+fun EditorScreen(repo: NoteRepository, noteId: String, draft: EditorDraft, focusOnOpen: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hazeState = rememberHazeState()
     val colors = MaterialTheme.colorScheme
     val glass = LocalGlass.current
 
-    val initial = remember(noteId) { repo.get(noteId) }
+    val settings = remember { NoteSettings.read(context.getSharedPreferences("settings", 0)) }
+    var confirmSave by remember { mutableStateOf(false) }
+    val initial = remember(noteId) { draft.note?.takeIf { it.id == noteId } ?: repo.get(noteId) }
     val createdAt = remember(noteId) { initial?.createdAt ?: System.currentTimeMillis() }
     var title by remember(noteId) { mutableStateOf(initial?.title.orEmpty()) }
     var edits by remember { mutableIntStateOf(0) }
@@ -139,20 +142,36 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
         repo.save(Note(noteId, title, body, createdAt, System.currentTimeMillis(), pinned = existing?.pinned == true))
     }
 
-    fun close() {
-        persist()
+    fun leave() {
+        draft.note = null
         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(editor.windowToken, 0)
         onClose()
     }
 
-    LaunchedEffect(edits) {
-        if (edits > 0) {
-            delay(600)
-            persist()
-        }
+    fun close() {
+        if (settings.prompt) {
+            if (hasChanges(repo.get(noteId), title, editor.body())) {
+                confirmSave = true
+                return
+            }
+        } else persist()
+        leave()
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { persist() }
-    DisposableEffect(Unit) { onDispose { persist() } }
+
+    if (settings.prompt) {
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            if (!deleted) draft.note = Note(noteId, title, editor.body(), createdAt, createdAt)
+        }
+    } else {
+        LaunchedEffect(edits) {
+            if (edits > 0) {
+                delay(600)
+                persist()
+            }
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { persist() }
+        DisposableEffect(Unit) { onDispose { persist() } }
+    }
     BackHandler(enabled = viewing == null && !showInfo) {
         if (tray != Tray.NONE) tray = Tray.NONE else close()
     }
@@ -186,12 +205,12 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
                 Spacer(Modifier.height(64.dp))
                 Box(Modifier.padding(horizontal = 20.dp)) {
                     if (title.isEmpty()) {
-                        Text("Title", style = MaterialTheme.typography.headlineMedium, color = colors.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("Title", style = MaterialTheme.typography.headlineMedium.copy(fontSize = (settings.textSize + 11).sp), color = colors.onSurfaceVariant.copy(alpha = 0.6f))
                     }
                     BasicTextField(
                         value = title,
                         onValueChange = { title = it; edits++ },
-                        textStyle = MaterialTheme.typography.headlineMedium.copy(color = colors.onSurface),
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(color = colors.onSurface, fontSize = (settings.textSize + 11).sp),
                         cursorBrush = SolidColor(colors.primary),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth(),
@@ -209,7 +228,7 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
                     update = { view ->
                         val dp = view.resources.displayMetrics.density
                         view.setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), (120 * dp).toInt())
-                        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.textSize.toFloat())
                         // Fixed extra spacing (not a multiplier) so tall inline images don't get padded above.
                         view.setLineSpacing(6 * dp, 1f)
                         view.setTextColor(colors.onSurface.toArgb())
@@ -249,7 +268,7 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
             }
             Spacer(Modifier.width(8.dp))
             GlassIconButton(Icons.Rounded.Info, "Note info", hazeState) {
-                persist()
+                if (!settings.prompt) persist()
                 showInfo = true
             }
             Spacer(Modifier.width(8.dp))
@@ -335,6 +354,28 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
         )
     }
 
+    if (confirmSave) {
+        AlertDialog(
+            onDismissRequest = { confirmSave = false },
+            title = { Text("Save changes?") },
+            text = { Text(if (title.isBlank() && editor.body().text.isBlank())
+                "Saving an empty note moves the previous version to Trash."
+                else "Discarding will lose your changes to this note.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSave = false
+                    persist()
+                    leave()
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmSave = false
+                    leave()
+                }) { Text("Discard", color = colors.error) }
+            },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -346,7 +387,7 @@ fun EditorScreen(repo: NoteRepository, noteId: String, focusOnOpen: Boolean, onC
                     persist()
                     deleted = true
                     repo.moveToTrash(noteId)
-                    onClose()
+                    leave()
                 }) { Text("Move to Trash", color = colors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },

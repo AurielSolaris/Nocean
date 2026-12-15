@@ -1,0 +1,18 @@
+{
+  "projectName": "Nocean",
+  "projectOwner": "AurielSolaris",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": ["README.md"],
+  "imageSize": 100,
+  "contributorsPerLine": 7,
+  "contributors": [
+    {
+      "login": "AurielSolaris",
+      "name": "AurielSolaris",
+      "avatar_url": "https://github.com/AurielSolaris.png",
+      "profile": "https://github.com/AurielSolaris",
+      "contributions": ["code"]
+    }
+  ]
+}

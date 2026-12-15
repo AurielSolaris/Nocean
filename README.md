@@ -25,14 +25,30 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
 - **Rich text:** H1 / H2 / H3 headings, **bold**, *italic*, and a font per text range
 - **Google Fonts, offline:** Inter, Lora, Playfair Display, DM Serif Display, Nunito, Oswald, Caveat and Geist Mono are bundled in the APK, so no network or Play Services are needed
 - **Inline media:** insert images, videos and audio. Tap one to open a full-screen viewer with pinch-zoom, or a player with glass transport controls
-- **Zip import / export:** back up every note and its media to a single `.zip` and restore it on any device. On import, a note only replaces an existing one if it's newer
+- **Zip import / export:** back up every active note and its media to a single `.zip` and restore it on any device. On import, a note only replaces an existing one if it's newer
 - **Pinned notes:** long-press a card to pin it to the top of the list, unpin it, or move it to Trash. Pinning doesn't change the note's edited date
 - **Trash** — Open More → Trash and tap a note to restore it or delete it forever. Notes and attachments stay in Trash until you remove them. ZIP backups exclude Trash.
 - **Three ways to search:** plain substring, fuzzy subsequence matching (`hrbrjrnl` finds *Harbor journal*), or a case-insensitive regular expression. Tap the badge in the search field to cycle; the choice is remembered, and an incomplete pattern is reported inline instead of silently matching nothing
 - **Share:** send a note's text to any app, or share text *into* Nocean from other apps to save it as a new note
 - **Note info:** word, character and paragraph counts, media totals, and created/edited dates
-- **Four themes:** Ocean, Pepper, Cherry and Tokyo Night, switched from the ⋯ menu, plus an Auto / Light / Dark toggle
-- **Fully offline and private:** the app has no `INTERNET` permission, and all data stays in app-private storage
+- **Four themes:** Ocean, Pepper, Cherry and Tokyo Night, switched in Settings, plus an Auto / Light / Dark toggle
+- **Fully offline and private:** the app has no `INTERNET` permission, and notes stay in app-private storage unless you share or back them up
+
+## Settings
+
+Open **⋯ → Settings** from the notes screen.
+
+| Section | Options |
+| --- | --- |
+| Appearance | Grid or list, text size for notes and cards, card date format, theme and colour mode |
+| Behaviour | Sort by last edit, creation date or title. Pinned notes stay first. Enable **Ask before saving** to choose Save or Discard when leaving a note. |
+| Content density | Set the maximum number of lines in each card title and preview. |
+| Backup | Export or import ZIP files, or enable automatic backups in a folder you choose. |
+| About | Check the installed version, license and GitHub project. |
+
+Autosave is on by default. With **Ask before saving** enabled, edits stay in memory until you save. Android may discard unsaved changes if it stops the process.
+
+Automatic backups are optional. Choose every 6 or 12 hours, daily or weekly, and keep between 1 and 30 archives. Android controls the exact timing. After a successful backup, Nocean rotates only its own automatic archives in the selected folder. Manual exports stay untouched. ZIP files include media and exclude Trash. Choose a local folder for offline storage.
 
 ## Themes
 
@@ -48,12 +64,11 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
 ### Light and dark
 
 <p align="center">
-  <img src="docs/screenshots/12-appearance-ocean.jpg" width="240" alt="Appearance toggle in the ⋯ menu">
   <img src="docs/screenshots/02-editor-ocean.jpg" width="240" alt="Ocean editor">
   <img src="docs/screenshots/06-editor-pepper.jpg" width="240" alt="Pepper editor">
 </p>
 
-The ⋯ menu carries an **Auto / Light / Dark** toggle. Auto follows the system setting. Ocean and Pepper are drawn in both modes and honour it; Cherry is light-only and Tokyo Night is dark-only, so under those two the toggle is greyed out, shows that theme's fixed mode, and stops responding — the gold **i** beside it explains why. The stored choice is left alone and comes back when a dual-mode theme is selected again.
+Settings → Appearance includes an **Auto / Light / Dark** toggle. Auto follows the system setting. Ocean and Pepper are drawn in both modes and honour it; Cherry is light-only and Tokyo Night is dark-only, so under those two the toggle is greyed out, shows that theme's fixed mode, and stops responding — the gold **i** beside it explains why. The stored choice is left alone and comes back when a dual-mode theme is selected again.
 
 ### Search
 
@@ -65,9 +80,9 @@ The badge in the search field cycles **ABC PLAIN → ~ FUZZY → .\* REGEX**:
 
 | Mode | Matches | Order |
 | --- | --- | --- |
-| Plain | case-insensitive substring | pinned first, then newest edited |
+| Plain | case-insensitive substring | pinned first, then selected sort order |
 | Fuzzy | the query as a subsequence, the way a command palette does | ranked by how tightly the characters cluster, with a bonus for a title hit |
-| Regex | `Regex(query, IGNORE_CASE)` against title and body | pinned first, then newest edited |
+| Regex | `Regex(query, IGNORE_CASE)` against title and body | pinned first, then selected sort order |
 
 In regex mode the field switches to a monospace face, and a pattern that doesn't compile yet shows the reason under the field rather than reading as "no matches".
 
@@ -101,14 +116,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease
 ```
 
-The release build type signs with the debug key so it installs out of the box. Set up your own signing config before distributing it.
+Release builds use the signing key configured in `keystore.properties` and fall back to the debug key when that file is absent. For the official signed APK, visit [GitHub Releases](https://github.com/AurielSolaris/Nocean/releases/latest).
 
 ## How it works
 
 ```
 app/src/main/java/app/auriel/nocean
 ├── MainActivity.kt          App shell, screen transitions, theme persistence, incoming shares
+├── NoceanApplication.kt     On-demand initialization of the backup scheduler
 ├── data/
+│   ├── BackupWorker.kt      Scheduled ZIP exports and retention
 │   ├── Models.kt            Note / RichBody / SpanData, the on-disk format
 │   ├── NoteRepository.kt    JSON-per-note storage, media import, cleanup of unused media
 │   └── ZipBackup.kt         .zip export / import (zip-slip safe)
@@ -118,6 +135,8 @@ app/src/main/java/app/auriel/nocean
 │   ├── MediaRenderer.kt     Async, cached inline previews
 │   └── NoteFonts.kt         Bundled Google Fonts catalog
 └── ui/
+    ├── SettingsScreen.kt     Appearance, behaviour, content density, backup and About
+    ├── NoteSettings.kt       Display preferences and sorting
     ├── NoteSearch.kt         Plain / fuzzy / regex matching and ranking
     ├── Theme.kt              Four palettes, the light/dark resolution, glass and aurora
     └── …                     Compose screens and glass components
@@ -165,8 +184,25 @@ Nocean is tuned to stay smooth on modest hardware (about 4 GB RAM, 4 cores / 8 t
 - Each keystroke only touches the spans near the edit, and heading normalization is skipped when a note has no headings.
 - Release builds are shrunk with R8 (roughly 64 MB debug → 4 MB release).
 
-## Community contributions
+## Code contributors
 
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" width="14.28%"><a href="https://github.com/AurielSolaris"><img src="https://github.com/AurielSolaris.png?size=100" width="100px;" alt="AurielSolaris"/><br /><sub><b>AurielSolaris</b></sub></a><br /><a href="https://github.com/AurielSolaris/Nocean/commits?author=AurielSolaris" title="Code">💻</a></td>
+    </tr>
+  </tbody>
+</table>
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+<!-- ALL-CONTRIBUTORS-LIST:END -->
+
+## Community ideas
+
+- [@Lemon4-licking](https://github.com/Lemon4-licking) suggested [a dedicated Settings page](https://github.com/AurielSolaris/Nocean/issues/2), including the card density controls and scheduled backups introduced in [Nocean 0.2.2](https://github.com/AurielSolaris/Nocean/releases/tag/v0.2.2).
 - [@Dune9201](https://github.com/Dune9201) suggested [Trash for deleted notes](https://github.com/AurielSolaris/Nocean/issues/1), introduced in [Nocean 0.2.1](https://github.com/AurielSolaris/Nocean/releases/tag/v0.2.1).
 
 ## License

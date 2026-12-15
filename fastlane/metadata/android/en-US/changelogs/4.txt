@@ -1,0 +1,4 @@
+- Open More → Settings to choose grid or list view, text size, card dates, theme and colour mode.
+- Sort by edit date, creation date or title. Choose whether to save automatically or ask before saving.
+- Adjust the number of title and preview lines on cards.
+- Import and export ZIP files in Settings, or schedule backups to a folder you choose and set how many to keep.

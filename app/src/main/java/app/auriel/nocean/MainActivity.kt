@@ -3,6 +3,10 @@ package app.auriel.nocean
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
+import androidx.activity.viewModels
+import androidx.lifecycle.ViewModel
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -37,7 +41,15 @@ import java.util.UUID
 
 private data class SharedText(val subject: String?, val text: String)
 
+// Retain prompt-mode edits across rotation without putting large notes in a Bundle.
+class EditorDraft : ViewModel() {
+    var note: Note? = null
+}
+
 class MainActivity : ComponentActivity() {
+    private val draft by viewModels<EditorDraft> {
+        viewModelFactory { initializer { EditorDraft() } }
+    }
     private val incomingShare = MutableStateFlow<SharedText?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +74,7 @@ class MainActivity : ComponentActivity() {
                     mode = it
                     prefs.edit().putString("themeMode", it.name).apply()
                 },
-            ) { NoceanApp(repo, incomingShare) }
+            ) { NoceanApp(repo, incomingShare) { draft } }
         }
     }
 
@@ -79,16 +91,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NoceanApp(repo: NoteRepository, incomingShare: MutableStateFlow<SharedText?>) {
+private fun NoceanApp(repo: NoteRepository, incomingShare: MutableStateFlow<SharedText?>, draft: () -> EditorDraft) {
     val loaded by repo.loaded.collectAsStateWithLifecycle()
     val share by incomingShare.collectAsStateWithLifecycle()
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var isNew by rememberSaveable { mutableStateOf(false) }
 
     // Text shared from another app becomes a new note, opened right away.
-    LaunchedEffect(loaded, share) {
+    LaunchedEffect(loaded, share, openId) {
         val shared = share ?: return@LaunchedEffect
-        if (!loaded) return@LaunchedEffect
+        if (!loaded || openId != null) return@LaunchedEffect
         val now = System.currentTimeMillis()
         val note = Note(
             id = UUID.randomUUID().toString(),
@@ -136,7 +148,7 @@ private fun NoceanApp(repo: NoteRepository, incomingShare: MutableStateFlow<Shar
                     },
                 )
             } else {
-                EditorScreen(repo, id, focusOnOpen = isNew, onClose = { openId = null })
+                EditorScreen(repo, id, draft(), focusOnOpen = isNew, onClose = { openId = null })
             }
         }
     }
