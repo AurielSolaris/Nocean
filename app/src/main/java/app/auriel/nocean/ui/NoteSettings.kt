@@ -33,12 +33,14 @@ data class NoteSettings(
     val order: NoteOrder = NoteOrder.EDITED,
     val titleLines: Int = 2,
     val previewLines: Int = 7,
+    val showPreviewLines: Boolean = true,
 ) {
     fun save(prefs: SharedPreferences) {
         prefs.edit().putBoolean("list", list).putInt("textSize", textSize)
             .putString("date", date.name).putBoolean("prompt", prompt)
             .putString("order", order.name).putInt("titleLines", titleLines)
-            .putInt("previewLines", previewLines).apply()
+            .putInt("previewLines", previewLines)
+            .putBoolean("showPreviewLines",showPreviewLines).apply()
     }
 
     companion object {
@@ -50,6 +52,7 @@ data class NoteSettings(
             order = NoteOrder.entries.firstOrNull { it.name == prefs.getString("order", null) } ?: NoteOrder.EDITED,
             titleLines = prefs.getInt("titleLines", 2),
             previewLines = prefs.getInt("previewLines", 7),
+            showPreviewLines = prefs.getBoolean("showPreviewLines", true),
         )
     }
 }
