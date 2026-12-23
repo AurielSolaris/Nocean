@@ -65,7 +65,7 @@ fun SettingsScreen(repo: NoteRepository, settings: NoteSettings, change: (NoteSe
             Section("Content density") {
                 RangeSetting("Title lines", settings.titleLines, 1..5) { change(settings.copy(titleLines = it)) }
                 Toggle("Show preview lines", settings.showPreviewLines) { change(settings.copy(showPreviewLines = it)) }
-                RangeSetting("Preview lines", settings.previewLines, 0..15, enabled = settings.showPreviewLines) { change(settings.copy(previewLines = it)) }
+                RangeSetting("Preview lines", settings.previewLines, 1..15, enabled = settings.showPreviewLines) { change(settings.copy(previewLines = it)) }
             }
             Section("Backup") { BackupSettings(repo) }
             Section("About") {
