@@ -64,7 +64,8 @@ fun SettingsScreen(repo: NoteRepository, settings: NoteSettings, change: (NoteSe
             }
             Section("Content density") {
                 RangeSetting("Title lines", settings.titleLines, 1..5) { change(settings.copy(titleLines = it)) }
-                RangeSetting("Preview lines", settings.previewLines, 1..15) { change(settings.copy(previewLines = it)) }
+                Toggle("Show preview lines", settings.showPreviewLines) { change(settings.copy(showPreviewLines = it)) }
+                RangeSetting("Preview lines", settings.previewLines, 1..15, enabled = settings.showPreviewLines) { change(settings.copy(previewLines = it)) }
             }
             Section("Backup") { BackupSettings(repo) }
             Section("About") {
@@ -135,13 +136,26 @@ private fun <T> Choice(label: String, value: T, options: List<T>, name: (T) -> S
 }
 
 @Composable
-private fun RangeSetting(label: String, value: Int, range: IntRange, suffix: String = "", change: (Int) -> Unit) {
+private fun RangeSetting(
+    label: String,
+    value: Int,
+    range: IntRange,
+    suffix: String = "",
+    enabled: Boolean = true,
+    change: (Int) -> Unit
+) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(label, Modifier.weight(1f))
         Text("$value$suffix", color = MaterialTheme.colorScheme.primary)
     }
-    Slider(value.toFloat(), { change(it.roundToInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(),
-        steps = range.last - range.first - 1)
+
+    Slider(
+        value = value.toFloat(),
+        onValueChange = { change(it.roundToInt()) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = range.last - range.first - 1,
+        enabled = enabled
+    )
 }
 
 @Composable
