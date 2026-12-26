@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Fully offline: no INTERNET permission. -->
+    <!-- Scheduled backups do not set network constraints, so remove WorkManager's permission. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Package visibility (Android 11+): lets Nocean see apps that accept shared text. -->
     <queries>

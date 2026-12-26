@@ -21,8 +21,8 @@ android {
         applicationId = "app.auriel.nocean"
         minSdk = 29 // Android 10
         targetSdk = 36 // Android 16
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.2.3"
     }
 
     signingConfigs {
