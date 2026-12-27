@@ -20,6 +20,12 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
   <img src="docs/screenshots/03-fonts-ocean.jpg" width="240" alt="Google Fonts picker">
 </p>
 
+## Install
+
+Download Nocean for Android 10 or newer from [F-Droid](https://f-droid.org/packages/app.auriel.nocean/) or [GitHub Releases](https://github.com/AurielSolaris/Nocean/releases/latest). The two channels use different signing keys, so update from the same channel you installed from.
+
+[Version 0.2.3](https://github.com/AurielSolaris/Nocean/releases/tag/v0.2.3) removes the “View network connections” permission that WorkManager added in 0.2.2. Scheduled ZIP backups are still available. See [issue #4](https://github.com/AurielSolaris/Nocean/issues/4).
+
 ## Features
 
 - **Rich text:** H1 / H2 / H3 headings, **bold**, *italic*, and a font per text range
@@ -32,7 +38,7 @@ Nocean is a pun on the infamous note-taking app *Notion*. It's a small, fast, fu
 - **Share:** send a note's text to any app, or share text *into* Nocean from other apps to save it as a new note
 - **Note info:** word, character and paragraph counts, media totals, and created/edited dates
 - **Four themes:** Ocean, Pepper, Cherry and Tokyo Night, switched in Settings, plus an Auto / Light / Dark toggle
-- **Fully offline and private:** the app has no `INTERNET` permission, and notes stay in app-private storage unless you share or back them up
+- **Fully offline and private.** As of 0.2.3, Nocean requests neither `INTERNET` nor `ACCESS_NETWORK_STATE`. Notes stay in app-private storage unless you share or back them up.
 
 ## Settings
 
