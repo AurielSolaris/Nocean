@@ -455,7 +455,7 @@ private fun NoteCard(
             }
             Spacer(Modifier.height(6.dp))
         }
-        if (note.preview.isNotBlank()) {
+        if (note.preview.isNotBlank() and settings.showPreviewLines) {
             Text(
                 note.preview,
                 fontSize = (settings.textSize - 3).sp,
